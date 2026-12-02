@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Interactive Weather Dashboard - JS Edition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b131e;
+      color: #ffffff;
+      overflow-x: hidden;
+    }
+    .card-bg {
+      background-color: #202b3b;
+    }
+
+    /* === TRANSFORMASI GEOMETRI SPLASH SCREEN (5 DETIK) === */
+    @keyframes geoDilatasi {
+      0%   { transform: scale(0.55); opacity: 0.4; }
+      45%  { transform: scale(1.2);  opacity: 1; }
+      75%  { transform: scale(0.92); }
+      100% { transform: scale(1);    opacity: 1; }
+    }
+
+    @keyframes geoTranslasi {
+      0%   { transform: translate3d(-72px, 28px, 0); }
+      35%  { transform: translate3d(54px, -24px, 0); }
+      70%  { transform: translate3d(-18px, 10px, 0); }
+      100% { transform: translate3d(0, 0, 0); }
+    }
+
+    @keyframes geoRotasi {
+      0%   { transform: rotate(-35deg); }
+      40%  { transform: rotate(24deg); }
+      75%  { transform: rotate(-10deg); }
+      100% { transform: rotate(0deg); }
+    }
+
+    @keyframes geoRefleksi {
+      0%   { transform: scaleX(1) scaleY(1); }
+      30%  { transform: scaleX(-1) scaleY(1); }
+      65%  { transform: scaleX(1) scaleY(-1); }
+      100% { transform: scaleX(1) scaleY(1); }
+    }
+
+    .mirror-axis {
+      position: absolute;
+      inset: 50% -18px auto -18px;
+      height: 1px;
+      border-top: 1px dashed rgba(56, 189, 248, 0.35);
+      pointer-events: none;
+    }
+
+    .splash-stage {
+      animation: geoTranslasi 4.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .splash-dilatasi {
+      animation: geoDilatasi 4.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .splash-rotasi {
+      animation: geoRotasi 4.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    .splash-refleksi {
+      animation: geoRefleksi 4.6s ease-in-out forwards;
+      box-shadow: 0 0 40px rgba(56, 189, 248, 0.35);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .tab-view {
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .tab-hidden {
+      opacity: 0;
+      transform: translateX(25px);
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+    }
+    .tab-active {
+      opacity: 1;
+      transform: translateX(0);
+      position: relative;
+    }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-6 flex items-center justify-center">
+
+  <!-- Toast Notifikasi Interaktif -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 bg-sky-500 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-lg translate-y-20 opacity-0 transition-all duration-300 flex items-center gap-2">
+    <i class="fa-solid fa-circle-info"></i>
+    <span id="toast-text">Pesan</span>
+  </div>
+
+  <!-- ================= 1. SPLASH SCREEN ================= -->
+  <div id="splash-screen" class="fixed inset-0 z-50 bg-[#0b131e] flex flex-col items-center justify-center transition-opacity duration-700">
+    <div class="splash-stage relative flex items-center justify-center mb-6">
+      <div class="splash-dilatasi relative flex items-center justify-center">
+        <div class="splash-rotasi relative flex items-center justify-center">
+          <div class="mirror-axis"></div>
+          <div class="splash-refleksi w-24 h-24 bg-gradient-to-br from-slate-800 via-slate-800 to-sky-950 rounded-3xl flex items-center justify-center text-5xl border border-sky-400/50 relative">
+            <i class="fa-solid fa-cloud-sun-rain bg-gradient-to-tr from-sky-400 via-cyan-300 to-amber-300 bg-clip-text text-transparent"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h1 class="text-2xl font-bold tracking-wide text-white">Breeze<span class="text-sky-400">Weather</span></h1>
+    <p id="splash-status" class="text-sky-300 text-xs font-medium mt-2 tracking-wide">
+      Dilatasi • Translasi • Rotasi • Refleksi
+    </p>
+    <p class="text-slate-400 text-sm mt-1">Memuat prakiraan cuaca...</p>
+
+    <div class="w-56 h-1.5 bg-slate-800 rounded-full mt-5 overflow-hidden">
+      <div id="splash-progress" class="h-full bg-sky-400 w-0 transition-all duration-700 rounded-full"></div>
+    </div>
+  </div>
+
+  <!-- ================= 2. MAIN DASHBOARD ================= -->
+  <div id="app-container" class="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 opacity-0 transition-opacity duration-700">
+
+    <!-- Sidebar Navigasi -->
+    <aside class="lg:col-span-1 card-bg rounded-3xl p-4 flex lg:flex-col items-center justify-between lg:justify-start gap-8 z-10">
+      <div class="w-10 h-10 bg-slate-700/60 rounded-xl flex items-center justify-center text-sky-400 text-xl">
+        <i class="fa-solid fa-cloud-sun-rain"></i>
+      </div>
+
+      <nav class="flex lg:flex-col gap-6 text-slate-400 text-xs font-medium" id="nav-menu">
+        <button onclick="switchTab('weather')" data-tab="weather" class="nav-btn flex flex-col items-center gap-1.5 text-white transition">
+          <i class="fa-solid fa-cloud-sun-rain text-lg"></i>
+          <span>Weather</span>
+        </button>
+        <button onclick="switchTab('cities')" data-tab="cities" class="nav-btn flex flex-col items-center gap-1.5 hover:text-white transition">
+          <i class="fa-solid fa-list-ul text-lg"></i>
+          <span>Cities</span>
+        </button>
+        <button onclick="switchTab('map')" data-tab="map" class="nav-btn flex flex-col items-center gap-1.5 hover:text-white transition">
+          <i class="fa-solid fa-map text-lg"></i>
+          <span>Map</span>
+        </button>
+        <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn flex flex-col items-center gap-1.5 hover:text-white transition">
+          <i class="fa-solid fa-sliders text-lg"></i>
+          <span>Settings</span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- Area Konten Dinamis -->
+    <div class="lg:col-span-11 relative overflow-hidden">
+
+      <!-- === VIEW 1: WEATHER === -->
+      <div id="view-weather" class="tab-view tab-active grid grid-cols-1 lg:grid-cols-11 gap-6">
+        
+        <main class="lg:col-span-7 flex flex-col gap-6">
+          <!-- Search Bar + Chip Kota Cepat -->
+          <div>
+            <div class="relative">
+              <input 
+                id="search-input"
+                type="text" 
+                placeholder="Cari kota (Malang, Jakarta, Tulungagung, Surabaya)..." 
+                class="w-full card-bg text-sm text-white placeholder-slate-400 px-4 py-3.5 pr-10 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 transition"
+              >
+              <i class="fa-solid fa-magnifying-glass absolute right-4 top-3.5 text-slate-400"></i>
+              <div id="search-results" class="hidden absolute w-full mt-2 card-bg border border-slate-700 rounded-xl shadow-xl z-20 overflow-hidden"></div>
+            </div>
+
+            <div id="quick-city-chips" class="flex items-center gap-2 mt-3 overflow-x-auto no-scrollbar"></div>
+          </div>
+
+          <!-- Hero Cuaca Utama -->
+          <div id="hero-card" class="flex items-center justify-between px-5 py-4 rounded-3xl bg-slate-800/40 border border-slate-700/40 cursor-grab active:cursor-grabbing select-none transition-transform duration-300">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h1 id="city-name" class="text-4xl font-bold tracking-tight">Malang</h1>
+                <span id="selected-slot-badge" class="hidden text-[11px] bg-sky-500/20 text-sky-300 px-2.5 py-0.5 rounded-full font-medium"></span>
+              </div>
+              <p id="city-rain" class="text-slate-400 text-sm mt-1">Chance of rain: 0%</p>
+              <div id="city-temp" class="text-6xl font-bold mt-6">27°</div>
+              <p class="text-[11px] text-slate-500 mt-3"><i class="fa-solid fa-hand-pointer mr-1"></i>Geser kartu ini ke kiri/kanan untuk ganti kota</p>
+            </div>
+            <div id="main-weather-icon" class="relative flex items-center justify-center mr-2 transition-transform duration-500 hover:scale-110">
+              <div class="w-32 h-32 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-300 shadow-[0_0_50px_rgba(251,191,36,0.4)]"></div>
+            </div>
+          </div>
+
+          <!-- Today's Forecast -->
+          <section class="card-bg rounded-3xl p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Today's Forecast</h2>
+              <button onclick="resetToCurrentWeather()" id="btn-reset-time" class="hidden text-[11px] text-sky-400 hover:underline">
+                Kembali ke cuaca saat ini
+              </button>
+              <span id="hint-scroll" class="text-[11px] text-slate-400"><i class="fa-solid fa-arrows-left-right mr-1"></i>Geser & klik jam</span>
+            </div>
+            
+            <div id="hourly-slider" class="flex overflow-x-auto no-scrollbar gap-2 cursor-grab active:cursor-grabbing select-none"></div>
+          </section>
+
+          <!-- Keterangan -->
+          <section class="card-bg rounded-3xl p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Keterangan</h2>
+              <button onclick="toggleModal(true)" class="bg-sky-500 hover:bg-sky-600 active:scale-95 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full transition">
+                Penjelasan
+              </button>
+            </div>
+
+            <div id="air-condition-single" class="bg-[#0b131e]/70 border border-slate-700/50 rounded-2xl p-4 flex items-start gap-3.5">
+              <i id="cond-single-icon" class="fa-solid fa-fire-flame-curved text-amber-400 text-2xl mt-0.5"></i>
+              <div>
+                <p id="cond-single-label" class="text-xs font-semibold uppercase tracking-wider text-amber-300">Panas</p>
+                <p id="cond-single-value" class="text-lg font-bold text-white mt-0.5">Keringat</p>
+                <p id="cond-single-desc" class="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                  Saat cuaca panas, tubuh mengeluarkan keringat ke permukaan kulit agar menguap dan membantu menurunkan suhu tubuh.
+                </p>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <!-- Kanan: 7-Day Forecast -->
+        <aside class="lg:col-span-4 card-bg rounded-3xl p-6 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">7-Day Forecast</h2>
+            <span class="text-[11px] text-slate-400">Klik hari</span>
+          </div>
+          <div id="weekly-forecast" class="divide-y divide-slate-700/70 flex-1 flex flex-col justify-between"></div>
+        </aside>
+      </div>
+
+      <!-- === VIEW 2: CITIES === -->
+      <div id="view-cities" class="tab-view tab-hidden">
+        <div class="card-bg rounded-3xl p-6 min-h-[540px]">
+          <h2 class="text-xl font-bold mb-2">Daftar Kota Tersimpan</h2>
+          <p class="text-sm text-slate-400 mb-6">Klik salah satu kota di bawah untuk melihat detail cuacanya.</p>
+          <div id="cities-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+      </div>
+
+      <!-- === VIEW 3: MAP === -->
+      <div id="view-map" class="tab-view tab-hidden">
+        <div class="card-bg rounded-3xl p-6 min-h-[540px] flex flex-col">
+          <div class="flex justify-between items-center mb-4">
+            <div>
+              <h2 class="text-xl font-bold">Radar & Peta Cuaca</h2>
+              <p class="text-sm text-slate-400">Pantauan suhu wilayah secara visual</p>
+            </div>
+            <span id="map-badge" class="bg-sky-500/20 text-sky-400 px-3 py-1 rounded-full text-xs font-semibold">Malang • 27°</span>
+          </div>
+          <div class="flex-1 rounded-2xl bg-[#0b131e] border border-slate-700/60 relative overflow-hidden flex items-center justify-center">
+            <div class="text-center p-6">
+              <i class="fa-solid fa-earth-asia text-6xl text-sky-400/80 mb-4 animate-pulse"></i>
+              <p class="font-semibold text-lg">Peta Interaktif Aktif</p>
+              <p class="text-slate-400 text-sm max-w-md mt-1">Pilih kota di menu <b>Cities</b> atau geser kartu cuaca utama untuk memusatkan koordinat radar.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- === VIEW 4: SETTINGS === -->
+      <div id="view-settings" class="tab-view tab-hidden">
+        <div class="card-bg rounded-3xl p-6 min-h-[540px]">
+          <h2 class="text-xl font-bold mb-6">Pengaturan Tampilan</h2>
+          <div class="space-y-6 max-w-md">
+            <div>
+              <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-3">Satuan Suhu</label>
+              <div class="grid grid-cols-2 gap-2 bg-[#0b131e] p-1.5 rounded-xl">
+                <button onclick="setUnit('C')" id="btn-c" class="py-2 rounded-lg text-sm font-semibold bg-sky-500 text-white transition">Celsius (°C)</button>
+                <button onclick="setUnit('F')" id="btn-f" class="py-2 rounded-lg text-sm font-semibold text-slate-400 hover:text-white transition">Fahrenheit (°F)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ================= MODAL PENJELASAN ================= -->
+  <div id="detail-modal" class="fixed inset-0 z-40 bg-black/70 hidden items-center justify-center p-4 backdrop-blur-sm">
+    <div class="card-bg border border-slate-700 rounded-3xl max-w-md w-full p-6">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold">Penjelasan Respons Suhu & Ekskresi</h3>
+        <button onclick="toggleModal(false)" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <div class="grid grid-cols-2 gap-4 text-sm">
+        <div class="bg-[#0b131e] p-4 rounded-2xl">
+          <p class="text-slate-400">Kelembapan</p>
+          <p id="modal-humidity" class="text-xl font-bold mt-1">35%</p>
+        </div>
+        <div class="bg-[#0b131e] p-4 rounded-2xl">
+          <p class="text-slate-400">Tekanan Udara</p>
+          <p id="modal-pressure" class="text-xl font-bold mt-1">1016 hPa</p>
+        </div>
+        <div class="bg-[#0b131e] p-4 rounded-2xl">
+          <p class="text-slate-400">Ketika Panas</p>
+          <p class="text-sm font-semibold text-amber-300 mt-1">Keringat</p>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">Kelenjar keringat aktif melepas panas melalui penguapan.</p>
+        </div>
+        <div class="bg-[#0b131e] p-4 rounded-2xl">
+          <p class="text-slate-400">Ketika Hujan / Mendung</p>
+          <p class="text-sm font-semibold text-sky-300 mt-1">Ekskresi • ADH (Hormon)</p>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">Pengeluaran air lebih banyak lewat urine/ekskresi dengan pengaturan hormon ADH.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const weatherData = {
+      Malang: {
+        temp: 27, rain: "0%", feel: 30, wind: "0.2 km/h", uv: 3, humidity: "35%", pressure: "1016 hPa",
+        iconType: "sun",
+        hourly: [
+          { time: "6:00 AM", icon: "fa-cloud-sun text-amber-300", type: "cloud", temp: 20, feel: 24, rain: "5%", uv: 1 },
+          { time: "9:00 AM", icon: "fa-cloud-sun text-amber-300", type: "cloud", temp: 24, feel: 27, rain: "0%", uv: 3 },
+          { time: "12:00 PM", icon: "fa-sun text-amber-400", type: "sun", temp: 33, feel: 30, rain: "0%", uv: 7 },
+          { time: "3:00 PM", icon: "fa-sun text-amber-400", type: "sun", temp: 34, feel: 30, rain: "0%", uv: 8 },
+          { time: "6:00 PM", icon: "fa-sun text-amber-400", type: "sun", temp: 32, feel: 28, rain: "0%", uv: 4 },
+          { time: "9:00 PM", icon: "fa-cloud-sun text-amber-300", type: "cloud", temp: 22, feel: 29, rain: "0%", uv: 0 },
+          { time: "12:00 AM", icon: "fa-moon text-sky-300", type: "cloud", temp: 19, feel: 21, rain: "0%", uv: 0 }
+        ],
+        weekly: [
+          { day: "Today", status: "Sunny", icon: "fa-sun text-amber-400", type: "sun", high: 36, low: 22, rain: "0%" },
+          { day: "Tue", status: "Sunny", icon: "fa-sun text-amber-400", type: "sun", high: 37, low: 21, rain: "0%" },
+          { day: "Wed", status: "Sunny", icon: "fa-sun text-amber-400", type: "sun", high: 37, low: 21, rain: "5%" },
+          { day: "Thu", status: "Cloudy", icon: "fa-cloud text-slate-300", type: "cloud", high: 37, low: 21, rain: "15%" },
+          { day: "Fri", status: "Cloudy", icon: "fa-cloud text-slate-300", type: "cloud", high: 37, low: 21, rain: "20%" },
+          { day: "Sat", status: "Rainy", icon: "fa-cloud-rain text-sky-400", type: "rain", high: 37, low: 21, rain: "70%" },
+          { day: "Sun", status: "Storm", icon: "fa-bolt text-amber-400", type: "rain", high: 37, low: 21, rain: "85%" }
+        ]
+      },
+      Jakarta: {
+        temp: 29, rain: "65%", feel: 33, wind: "12 km/h", uv: 6, humidity: "78%", pressure: "1009 hPa",
+        iconType: "rain",
+        hourly: [
+          { time: "6:00 AM", icon: "fa-cloud text-slate-300", type: "cloud", temp: 26, feel: 28, rain: "40%", uv: 1 },
+          { time: "9:00 AM", icon: "fa-cloud-sun text-amber-300", type: "cloud", temp: 29, feel: 32, rain: "25%", uv: 5 },
+          { time: "12:00 PM", icon: "fa-cloud-rain text-sky-400", type: "rain", temp: 30, feel: 34, rain: "65%", uv: 7 },
+          { time: "3:00 PM", icon: "fa-cloud-bolt text-amber-400", type: "rain", temp: 28, feel: 32, rain: "80%", uv: 4 },
+          { time: "6:00 PM", icon: "fa-cloud-rain text-sky-400", type: "rain", temp: 27, feel: 30, rain: "55%", uv: 0 },
+          { time: "9:00 PM", icon: "fa-cloud text-slate-300", type: "cloud", temp: 26, feel: 29, rain: "30%", uv: 0 },
+          { time: "12:00 AM", icon: "fa-moon text-sky-300", type: "cloud", temp: 25, feel: 28, rain: "20%", uv: 0 }
+        ],
+        weekly: [
+          { day: "Today", status: "Rainy", icon: "fa-cloud-rain text-sky-400", type: "rain", high: 30, low: 25, rain: "65%" },
+          { day: "Tue", status: "Storm", icon: "fa-bolt text-amber-400", type: "rain", high: 29, low: 24, rain: "80%" },
+          { day: "Wed", status: "Cloudy", icon: "fa-cloud text-slate-300", type: "cloud", high: 31, low: 25, rain: "35%" },
+          { day: "Thu", status: "Sunny", icon: "fa-sun text-amber-400", type: "sun", high: 32, low: 25, rain: "15%" },
+          { day: "Fri", status: "Rainy", icon: "fa-cloud-rain text-sky-400", type: "rain", high: 30, low: 24, rain: "60%" },
+          { day: "Sat", status: "Cloudy", icon: "fa-cloud text-slate-300", type: "cloud", high: 31, low: 25, rain: "30%" },
+          { day: "Sun", status: "Sunny", icon: "fa-sun text-amber-400", type: "sun", high: 32, low: 26, rain: "10%" }
+        ]
+      },
+      Tulungagung: {
+        temp: 25, rain: "10%", feel: 27, wind: "8.5 km/h", uv: 4, humidity: "50%", pressure: "1020 hPa",
+        iconType: "cloud",
+        hourly: [
+          { time: "6:00 AM", icon: "fa-cloud text-slate-300", type: "cloud", temp: 22, feel: 24, rain: "15%", uv: 1 },
+          { time: "9:00 AM", icon: "fa-cloud-sun text-amber-300", type: "cloud", temp: 25, feel: 27, rain: "10%", uv: 3 },
+          { time: "12:00 PM", icon: "fa-sun text-amber-400", type: "sun", temp: 32, feel: 34, rain: "5%", uv: 5 },
+          { time: "3:00 PM", icon: "fa-cloud-sun text-amber-300", type: "cloud", temp: 27, feel: 30, rain: "10%", uv: 3 },
+          { time: "6:00 PM", icon: "fa-cloud text-slate-300", type: "cloud", temp: 25, feel: 28, rain: "15%", uv: 0 },
+          { time: "9:00 PM", icon: "fa-moon text-sky-300", type: "cloud", temp: 24, feel: 26, rain: "10%", uv: 0 }
+        ],
+        weekly: [
+          { day: "Today", status: "Cloudy", icon: "fa-cloud text-slate-300", type: "cloud", high: 20, low: 13, rain: "10%" },
+          { day: "Tue", status: "Sunny", icon: "fa-sun text-amber-400", type: "sun", high: 22, low: 14, rain: "5%" },
+          { day: "Wed", status: "Sunny", icon: "fa-sun text-amber-400", type: "sun", high: 21, low: 13, rain: "10%" },
+          { day: "Thu", status: "Rainy", icon: "fa-cloud-rain text-sky-400", type: "rain", high: 17, low: 12, rain: "75%" },
+          { day: "Fri", status: "Cloudy", icon: "fa-cloud text-slate-300", type: "cloud", high: 18, low: 11, rain: "25%" },
+          { day: "Sat", status: "Sunny", icon: "fa-sun text-amber-400", type: "sun", high: 20, low: 12, rain: "10%" },
+          { day: "Sun", status: "Sunny", icon: "fa-sun text-amber-400", type: "sun", high: 21, low: 13, rain: "10%" }
+        ]
+      },
+      Surabaya: {
+        temp: 27, rain: "80%", feel: 29, wind: "18 km/h", uv: 2, humidity: "85%", pressure: "1004 hPa",
+        iconType: "rain",
+        hourly: [
+          { time: "6:00 AM", icon: "fa-cloud-rain text-sky-400", type: "rain", temp: 24, feel: 26, rain: "85%", uv: 0 },
+          { time: "9:00 AM", icon: "fa-cloud-rain text-sky-400", type: "rain", temp: 26, feel: 29, rain: "80%", uv: 1 },
+          { time: "12:00 PM", icon: "fa-cloud text-slate-300", type: "cloud", temp: 33, feel: 35, rain: "55%", uv: 2 },
+          { time: "3:00 PM", icon: "fa-cloud-rain text-sky-400", type: "rain", temp: 30, feel: 32, rain: "75%", uv: 2 },
+          { time: "6:00 PM", icon: "fa-cloud text-slate-300", type: "cloud", temp: 27, feel: 29, rain: "45%", uv: 0 },
+          { time: "9:00 PM", icon: "fa-cloud text-slate-300", type: "cloud", temp: 25, feel: 26, rain: "40%", uv: 0 }
+        ],
+        weekly: [
+          { day: "Today", status: "Rainy", icon: "fa-cloud-rain text-sky-400", type: "rain", high: 14, low: 9, rain: "80%" },
+          { day: "Tue", status: "Rainy", icon: "fa-cloud-rain text-sky-400", type: "rain", high: 13, low: 8, rain: "75%" },
+          { day: "Wed", status: "Cloudy", icon: "fa-cloud text-slate-300", type: "cloud", high: 15, low: 9, rain: "30%" },
+          { day: "Thu", status: "Cloudy", icon: "fa-cloud text-slate-300", type: "cloud", high: 16, low: 10, rain: "25%" },
+          { day: "Fri", status: "Sunny", icon: "fa-sun text-amber-400", type: "sun", high: 17, low: 10, rain: "10%" },
+          { day: "Sat", status: "Rainy", icon: "fa-cloud-rain text-sky-400", type: "rain", high: 14, low: 9, rain: "65%" },
+          { day: "Sun", status: "Cloudy", icon: "fa-cloud text-slate-300", type: "cloud", high: 15, low: 9, rain: "35%" }
+        ]
+      }
+    };
+
+    const cityKeys = Object.keys(weatherData);
+    let currentCity = "Malang";
+    let currentUnit = "C";
+    let activeHourIndex = null;
+    let activeDayIndex = null;
+    let isDraggingSlider = false;
+    let toastTimer;
+
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      document.getElementById("toast-text").textContent = message;
+      toast.classList.remove("translate-y-20", "opacity-0");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add("translate-y-20", "opacity-0");
+      }, 2400);
+    }
+
+    function formatTemp(c) {
+      return currentUnit === "C" ? `${c}°` : `${Math.round((c * 9 / 5) + 32)}°`;
+    }
+
+    function updateSingleAirCondition(weatherType, tempC) {
+      const iconEl = document.getElementById("cond-single-icon");
+      const labelEl = document.getElementById("cond-single-label");
+      const valueEl = document.getElementById("cond-single-value");
+      const descEl = document.getElementById("cond-single-desc");
+
+      const isRainOrCloud = weatherType === "rain" || weatherType === "cloud";
+
+      if (isRainOrCloud) {
+        iconEl.className = "fa-solid fa-cloud-rain text-sky-400 text-2xl mt-0.5";
+        labelEl.className = "text-xs font-semibold uppercase tracking-wider text-sky-300";
+        labelEl.textContent = weatherType === "rain" ? "Hujan" : "Mendung";
+        valueEl.textContent = "Ekskresi • ADH (Hormon)";
+        descEl.textContent =
+          "Saat cuaca hujan atau mendung, penguapan keringat berkurang sehingga pengeluaran air lebih banyak terjadi melalui proses ekskresi (urine) yang dipengaruhi oleh hormon ADH (Antidiuretic Hormone).";
+      } else {
+        iconEl.className = "fa-solid fa-fire-flame-curved text-amber-400 text-2xl mt-0.5";
+        labelEl.className = "text-xs font-semibold uppercase tracking-wider text-amber-300";
+        labelEl.textContent = tempC >= 25 ? "Panas" : "Cerah";
+        valueEl.textContent = "Keringat";
+        descEl.textContent =
+          "Saat cuaca panas atau cerah, tubuh melepaskan kelebihan panas melalui pengeluaran keringat yang menguap di permukaan kulit untuk menjaga kestabilan suhu tubuh.";
+      }
+    }
+
+    function renderMainIcon(type) {
+      const iconBox = document.getElementById("main-weather-icon");
+      if (type === "sun") {
+        iconBox.innerHTML = `<div class="w-32 h-32 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-300 shadow-[0_0_50px_rgba(251,191,36,0.4)]"></div>`;
+      } else if (type === "rain") {
+        iconBox.innerHTML = `<i class="fa-solid fa-cloud-showers-heavy text-8xl text-sky-400 drop-shadow-[0_0_30px_rgba(56,189,248,0.4)]"></i>`;
+      } else {
+        iconBox.innerHTML = `<i class="fa-solid fa-cloud-sun text-8xl text-amber-300 drop-shadow-[0_0_30px_rgba(252,211,77,0.3)]"></i>`;
+      }
+    }
+
+    function renderQuickChips() {
+      const container = document.getElementById("quick-city-chips");
+      container.innerHTML = cityKeys.map(city => {
+        const active = city === currentCity;
+        return `
+          <button onclick="selectCity('${city}')" class="px-3 py-1 rounded-full text-xs font-medium transition whitespace-nowrap ${
+            active ? "bg-sky-500 text-white" : "card-bg text-slate-300 hover:bg-slate-700"
+          }">
+            ${city}
+          </button>
+        `;
+      }).join("");
+    }
+
+    function renderCity(cityName, keepSelection = false) {
+      currentCity = cityName;
+      if (!keepSelection) {
+        activeHourIndex = null;
+        activeDayIndex = null;
+      }
+      const data = weatherData[cityName];
+      if (!data) return;
+
+      renderQuickChips();
+      document.getElementById("city-name").textContent = cityName;
+      document.getElementById("map-badge").textContent = `${cityName} • ${formatTemp(data.temp)}`;
+      document.getElementById("modal-humidity").textContent = data.humidity;
+      document.getElementById("modal-pressure").textContent = data.pressure;
+
+      const badge = document.getElementById("selected-slot-badge");
+      const btnReset = document.getElementById("btn-reset-time");
+      const hintScroll = document.getElementById("hint-scroll");
+
+      if (activeHourIndex !== null) {
+        const h = data.hourly[activeHourIndex];
+        badge.textContent = `Jam ${h.time}`;
+        badge.classList.remove("hidden");
+        btnReset.classList.remove("hidden");
+        hintScroll.classList.add("hidden");
+        document.getElementById("city-rain").textContent = `Chance of rain: ${h.rain}`;
+        document.getElementById("city-temp").textContent = formatTemp(h.temp);
+        updateSingleAirCondition(h.type, h.temp);
+        renderMainIcon(h.type);
+      } else if (activeDayIndex !== null) {
+        const w = data.weekly[activeDayIndex];
+        badge.textContent = `${w.day} • ${w.status}`;
+        badge.classList.remove("hidden");
+        btnReset.classList.remove("hidden");
+        hintScroll.classList.add("hidden");
+        document.getElementById("city-rain").textContent = `Chance of rain: ${w.rain}`;
+        document.getElementById("city-temp").textContent = formatTemp(w.high);
+        updateSingleAirCondition(w.type, w.high);
+        renderMainIcon(w.type);
+      } else {
+        badge.classList.add("hidden");
+        btnReset.classList.add("hidden");
+        hintScroll.classList.remove("hidden");
+        document.getElementById("city-rain").textContent = `Chance of rain: ${data.rain}`;
+        document.getElementById("city-temp").textContent = formatTemp(data.temp);
+        updateSingleAirCondition(data.iconType, data.temp);
+        renderMainIcon(data.iconType);
+      }
+
+      const hourlyContainer = document.getElementById("hourly-slider");
+      hourlyContainer.innerHTML = data.hourly.map((item, idx) => {
+        const isSelected = activeHourIndex === idx;
+        return `
+          <button onclick="selectHour(${idx})" class="min-w-[95px] flex-1 flex flex-col items-center gap-2 px-3 py-2.5 rounded-2xl transition ${
+            isSelected ? "bg-sky-500/25 border border-sky-400" : "hover:bg-slate-700/40"
+          } ${idx !== 0 && !isSelected ? "border-l border-slate-700/60 rounded-none" : ""}">
+            <span class="text-xs text-slate-400 font-medium">${item.time}</span>
+            <i class="fa-solid ${item.icon} text-2xl my-1"></i>
+            <span class="text-lg font-bold">${formatTemp(item.temp)}</span>
+          </button>
+        `;
+      }).join("");
+
+      const weeklyContainer = document.getElementById("weekly-forecast");
+      weeklyContainer.innerHTML = data.weekly.map((item, idx) => {
+        const isSelected = activeDayIndex === idx;
+        return `
+          <button onclick="selectDay(${idx})" class="w-full py-3.5 flex items-center justify-between text-sm px-2.5 rounded-xl transition ${
+            isSelected ? "bg-sky-500/25 border border-sky-400/70" : "hover:bg-slate-700/30"
+          }">
+            <span class="text-slate-400 w-12 text-left">${item.day}</span>
+            <div class="flex items-center gap-3 font-medium">
+              <i class="fa-solid ${item.icon} text-lg"></i>
+              <span>${item.status}</span>
+            </div>
+            <div><span class="font-bold">${formatTemp(item.high)}</span><span class="text-slate-400">/${formatTemp(item.low)}</span></div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function selectHour(idx) {
+      if (isDraggingSlider) return;
+      activeDayIndex = null;
+      activeHourIndex = activeHourIndex === idx ? null : idx;
+      renderCity(currentCity, true);
+      if (activeHourIndex !== null) {
+        const slot = weatherData[currentCity].hourly[idx];
+        showToast(`${currentCity} • ${slot.time} (${formatTemp(slot.temp)})`);
+      }
+    }
+
+    function selectDay(idx) {
+      activeHourIndex = null;
+      activeDayIndex = activeDayIndex === idx ? null : idx;
+      renderCity(currentCity, true);
+      if (activeDayIndex !== null) {
+        const day = weatherData[currentCity].weekly[idx];
+        showToast(`${currentCity} • ${day.day}: ${day.status}`);
+      }
+    }
+
+    function resetToCurrentWeather() {
+      activeHourIndex = null;
+      activeDayIndex = null;
+      renderCity(currentCity, false);
+      showToast(`Menampilkan cuaca terkini di ${currentCity}`);
+    }
+
+    function selectCity(cityName) {
+      if (!weatherData[cityName]) return;
+      activeHourIndex = null;
+      activeDayIndex = null;
+      renderCity(cityName, false);
+      document.getElementById("search-results").classList.add("hidden");
+      document.getElementById("search-input").value = "";
+      showToast(`Kota diganti ke ${cityName}`);
+    }
+
+    function renderCitiesList() {
+      const container = document.getElementById("cities-list");
+      container.innerHTML = cityKeys.map(city => {
+        const d = weatherData[city];
+        const iconMap = {
+          sun: "fa-sun text-amber-400",
+          rain: "fa-cloud-showers-heavy text-sky-400",
+          cloud: "fa-cloud-sun text-amber-300"
+        };
+        return `
+          <button onclick="selectCity('${city}'); switchTab('weather');" class="bg-[#0b131e]/80 hover:bg-[#0b131e] border border-slate-700/60 hover:border-sky-500/60 rounded-2xl p-4 flex items-center justify-between text-left transition">
+            <div>
+              <p class="text-lg font-bold">${city}</p>
+              <p class="text-xs text-slate-400 mt-1">Peluang hujan: ${d.rain} • Kelembapan ${d.humidity}</p>
+            </div>
+            <div class="flex items-center gap-4">
+              <i class="fa-solid ${iconMap[d.iconType] || iconMap.cloud} text-3xl"></i>
+              <span class="text-3xl font-bold">${formatTemp(d.temp)}</span>
+            </div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-view").forEach(el => {
+        el.classList.remove("tab-active");
+        el.classList.add("tab-hidden");
+      });
+      const target = document.getElementById(`view-${tabName}`);
+      if (target) {
+        target.classList.remove("tab-hidden");
+        target.classList.add("tab-active");
+      }
+
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.classList.toggle("text-white", isActive);
+        btn.classList.toggle("text-slate-400", !isActive);
+      });
+    }
+
+    function setUnit(unit) {
+      currentUnit = unit;
+      const btnC = document.getElementById("btn-c");
+      const btnF = document.getElementById("btn-f");
+
+      if (unit === "C") {
+        btnC.className = "py-2 rounded-lg text-sm font-semibold bg-sky-500 text-white transition";
+        btnF.className = "py-2 rounded-lg text-sm font-semibold text-slate-400 hover:text-white transition";
+      } else {
+        btnF.className = "py-2 rounded-lg text-sm font-semibold bg-sky-500 text-white transition";
+        btnC.className = "py-2 rounded-lg text-sm font-semibold text-slate-400 hover:text-white transition";
+      }
+
+      renderCity(currentCity, true);
+      renderCitiesList();
+      showToast(`Satuan suhu diubah ke °${unit}`);
+    }
+
+    function toggleModal(show) {
+      const modal = document.getElementById("detail-modal");
+      modal.classList.toggle("hidden", !show);
+      modal.classList.toggle("flex", show);
+    }
+
+    function setupSearch() {
+      const input = document.getElementById("search-input");
+      const resultsBox = document.getElementById("search-results");
+
+      input.addEventListener("input", () => {
+        const q = input.value.trim().toLowerCase();
+        if (!q) {
+          resultsBox.classList.add("hidden");
+          return;
+        }
+
+        const matches = cityKeys.filter(c => c.toLowerCase().includes(q));
+        if (matches.length === 0) {
+          resultsBox.innerHTML = `<div class="px-4 py-3 text-xs text-slate-400">Kota "${input.value}" tidak ditemukan</div>`;
+        } else {
+          resultsBox.innerHTML = matches.map(city => `
+            <button onclick="selectCity('${city}')" class="w-full px-4 py-3 text-left text-sm hover:bg-slate-700/60 flex items-center justify-between transition">
+              <span class="font-medium">${city}</span>
+              <span class="text-sky-400 font-bold">${formatTemp(weatherData[city].temp)}</span>
+            </button>
+          `).join("");
+        }
+        resultsBox.classList.remove("hidden");
+      });
+
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest("#search-input") && !e.target.closest("#search-results")) {
+          resultsBox.classList.add("hidden");
+        }
+      });
+    }
+
+    function enableDragScroll() {
+      const slider = document.getElementById("hourly-slider");
+      let isDown = false;
+      let startX;
+      let scrollLeft;
+
+      slider.addEventListener("mousedown", (e) => {
+        isDown = true;
+        isDraggingSlider = false;
+        startX = e.pageX - slider.offsetLeft;
+        scrollLeft = slider.scrollLeft;
+      });
+
+      slider.addEventListener("mouseleave", () => {
+        isDown = false;
+      });
+
+      slider.addEventListener("mouseup", () => {
+        isDown = false;
+        setTimeout(() => { isDraggingSlider = false; }, 50);
+      });
+
+      slider.addEventListener("mousemove", (e) => {
+        if (!isDown) return;
+        e.preventDefault();
+        const x = e.pageX - slider.offsetLeft;
+        const walk = (x - startX) * 1.5;
+        if (Math.abs(walk) > 6) isDraggingSlider = true;
+        slider.scrollLeft = scrollLeft - walk;
+      });
+    }
+
+    function enableHeroSwipe() {
+      const hero = document.getElementById("hero-card");
+      let startX = null;
+
+      hero.addEventListener("pointerdown", (e) => {
+        startX = e.clientX;
+      });
+
+      hero.addEventListener("pointerup", (e) => {
+        if (startX === null) return;
+        const diffX = e.clientX - startX;
+        startX = null;
+
+        if (Math.abs(diffX) > 60) {
+          const idx = cityKeys.indexOf(currentCity);
+          const nextIdx = diffX < 0
+            ? (idx + 1) % cityKeys.length
+            : (idx - 1 + cityKeys.length) % cityKeys.length;
+          selectCity(cityKeys[nextIdx]);
+        }
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const progress = document.getElementById("splash-progress");
+      const statusText = document.getElementById("splash-status");
+      const splash = document.getElementById("splash-screen");
+      const app = document.getElementById("app-container");
+
+      setTimeout(() => {
+        progress.style.width = "25%";
+        statusText.textContent = "1. Dilatasi (Skala diperbesar & diperkecil)";
+      }, 250);
+
+      setTimeout(() => {
+        progress.style.width = "50%";
+        statusText.textContent = "2. Translasi (Pergeseran posisi koordinat)";
+      }, 1350);
+
+      setTimeout(() => {
+        progress.style.width = "75%";
+        statusText.textContent = "3. Rotasi (Perputaran sudut poros)";
+      }, 2500);
+
+      setTimeout(() => {
+        progress.style.width = "100%";
+        statusText.textContent = "4. Refleksi (Pencerminan sumbu simetri)";
+      }, 3700);
+
+      setTimeout(() => {
+        splash.classList.add("opacity-0", "pointer-events-none");
+        app.classList.remove("opacity-0");
+        setTimeout(() => splash.remove(), 700);
+      }, 5000);
+
+      renderQuickChips();
+      renderCity(currentCity);
+      renderCitiesList();
+      setupSearch();
+      enableDragScroll();
+      enableHeroSwipe();
+    });
+  </script>
+</body>
+</html>
